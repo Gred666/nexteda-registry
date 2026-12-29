@@ -1,0 +1,9 @@
+0cd76b4734fd52aa6a78e769a134754c25bdce0512d8daff6e4521f34cdc613d  nexteda.pack-schematic-review-0.1.0.zip
+6494c6b4d1de3ae452d0a74dfff839ab0dba5ba1aac69d9e3ad9d79e0b9ffe61  nexteda.pack-mcu-hardware-skills-0.1.0.zip
+6edaac5dfbd96c3a9690197e5b2b4ca743063e884c2a57aa7e587184391495bf  nexteda.review-schematic-0.1.0.zip
+8a1c84237892758acbda04ab8f0683f6614d85e9cbc1497d0d73dadc9cadaaae  nexteda.pack-scpi-instruments-0.1.0.zip
+ae957b8b201b4117ed676848b49bf167e26a63f646bb5dff845d4bf076a6e889  nexteda.bringup-0.1.0.zip
+c8f295152ebfdc1e6bcdcc4095b9bf61d439d1bc41ce0a7733b236c1fcc32fad  nexteda.mfg-check-0.1.0.zip
+d0b54122e8c8e4b6ab8d63c1073a1cb95cb0b49afba9c8fa0f52c9aa9141db1f  nexteda.pack-stackup-jlcpcb-0.2.0.zip
+e2616a9de85345de994ab44abf27ad57fd2b5c34b558279f81b6ed5a02b83588  nexteda.impedance-check-0.1.0.zip
+ede01a447adf7ffb09d153a2cf1bce54e7fd4845408c080c97be572bedfa56c9  nexteda.pack-jlceda-basics-0.1.0.zip
