@@ -1,0 +1,108 @@
+name: Registry Verify & Publish
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # Weekly anti-freeze check (Monday 02:00 UTC)
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: registry-publish
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate registry schema & key hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject any private key files in repository
+        run: |
+          if find . -maxdepth 4 \( -name "*.key" -o -name "*.pem" -o -name "*.sec" \) | grep -q .; then
+            echo "::error::Private key material must never be committed"
+            exit 1
+          fi
+
+      - name: Validate trust-roots.json & marketplace.json structure and package checksums
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+
+          roots = json.loads(pathlib.Path("trust-roots.json").read_text(encoding="utf-8"))
+          body = roots["body"]
+          assert body["schemaVersion"] == 1
+          assert isinstance(body["version"], int) and body["version"] >= 1
+          assert len(body["indexPubkeys"]) >= 1
+          assert isinstance(roots["sig"], str) and len(roots["sig"]) >= 80
+
+          idx = json.loads(pathlib.Path("marketplace.json").read_text(encoding="utf-8"))
+          assert idx["schemaVersion"] == 3
+          assert isinstance(idx["sequence"], int) and idx["sequence"] >= 1
+          assert idx["trustRoots"] == "trust-roots.json"
+          assert idx["pubkey"] in body["indexPubkeys"], "index pubkey not authorized in trust-roots.json"
+          assert isinstance(idx["sig"], str) and len(idx["sig"]) >= 80
+          assert len(idx["plugins"]) >= 1
+
+          seen = set()
+          for entry in idx["plugins"]:
+              pid = entry["id"]
+              assert pid not in seen, f"duplicate plugin id {pid}"
+              seen.add(pid)
+              assert len(entry["name"]) <= 40, f"{pid} name exceeds 40 chars"
+              assert 1 <= len(entry["description"]) <= 80, f"{pid} description out of bounds"
+              assert len(entry["digest"]) == 64, f"{pid} digest must be 64-hex"
+              assert entry["source"].startswith("https://"), f"{pid} source must be HTTPS"
+
+          sums_file = pathlib.Path("packages/official-v0.1.0/SHA256SUMS.txt")
+          if sums_file.exists():
+              for line in sums_file.read_text(encoding="utf-8").splitlines():
+                  if not line.strip():
+                      continue
+                  expected, fname = line.split("  ", 1)
+                  actual = hashlib.sha256((sums_file.parent / fname).read_bytes()).hexdigest()
+                  assert actual == expected, f"checksum mismatch for {fname}"
+
+          print(f"Validated trust-roots v{body['version']} + marketplace seq {idx['sequence']} ({len(idx['plugins'])} plugins)")
+          PY
+
+  publish-gh-pages:
+    name: Sync gh-pages branch for GitHub Pages & jsDelivr CDN
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment: registry-signing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify signing environment secret is configured (without echoing)
+        env:
+          HAS_KEY: ${{ secrets.NEXTEDA_INDEX_SIGNING_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::NEXTEDA_INDEX_SIGNING_KEY not set in registry-signing environment"
+          else
+            echo "NEXTEDA_INDEX_SIGNING_KEY is present in protected environment registry-signing"
+          fi
+
+      - name: Publish static snapshot to gh-pages branch
+        run: |
+          set -euo pipefail
+          STAGE=$(mktemp -d)
+          cp -r index.html .nojekyll trust-roots.json marketplace.json packages "$STAGE/"
+          cd "$STAGE"
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(registry): publish signed static snapshot"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
